@@ -485,7 +485,7 @@ interface LinearSeqModule {
             final int sliceLength = slice.length();
             // DEV-NOTE: we can't compute the length of an infinite Stream but it may contain a slice
             final Predicate<LinearSeq<?>> hasMore = source.isLazy() ? LinearSeq::nonEmpty : seq -> seq.length() >= sliceLength;
-            while (hasMore.test(source)) {
+            while (sliceLength == 0 || hasMore.test(source)) {
                 if (index >= from && source.startsWith(slice)) {
                     return index;
                 }
