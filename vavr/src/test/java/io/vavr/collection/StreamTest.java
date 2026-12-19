@@ -703,6 +703,19 @@ public class StreamTest extends AbstractLinearSeqTest {
         }
     }
 
+    @Nested
+    class LastIndexWhereTests {
+        @Test
+        void shouldNotEvaluateTheTailPastTheEndIndex() {
+            final Stream<Integer> stream = Stream.cons(1, () -> {
+                throw new AssertionError("The search should stop at the head");
+            });
+
+            assertThat(stream.lastIndexWhere(i -> i == 1, 0)).isEqualTo(0);
+            assertThat(stream.lastIndexWhere(i -> i == 2, 0)).isEqualTo(-1);
+        }
+    }
+
     // -- isLazy
 
     @Override
