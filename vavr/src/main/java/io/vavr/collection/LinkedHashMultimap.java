@@ -88,6 +88,10 @@ public final class LinkedHashMultimap<K extends @Nullable Object, V extends @Nul
          */
         public <K extends @Nullable Object, V2 extends V> LinkedHashMultimap<K, V2> ofEntries(Iterable<? extends Tuple2<? extends K, ? extends V2>> entries) {
             Objects.requireNonNull(entries, "entries is null");
+            if (containerType == ContainerType.SEQ) {
+                return new LinkedHashMultimap<>(Multimaps.groupSeqEntries(LinkedHashMap.empty(), entries),
+                        containerType, emptyContainer);
+            }
             LinkedHashMultimap<K, V2> result = empty();
             for (Tuple2<? extends K, ? extends V2> entry : entries) {
                 result = result.put(entry._1, entry._2);
@@ -104,13 +108,10 @@ public final class LinkedHashMultimap<K extends @Nullable Object, V extends @Nul
          * @return A new LinkedHashMultimap containing the given entries.
          */
         @SafeVarargs
+        @SuppressWarnings("varargs")
         public final <K extends @Nullable Object, V2 extends V> LinkedHashMultimap<K, V2> ofEntries(Tuple2<? extends K, ? extends V2> ... entries) {
             Objects.requireNonNull(entries, "entries is null");
-            LinkedHashMultimap<K, V2> result = empty();
-            for (Tuple2<? extends K, ? extends V2> entry : entries) {
-                result = result.put(entry._1, entry._2);
-            }
-            return result;
+            return ofEntries(java.util.Arrays.asList(entries));
         }
 
         /**

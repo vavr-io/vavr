@@ -462,6 +462,17 @@ public abstract class AbstractMultimapTest extends AbstractTraversableTest {
         }
     }
 
+    @TestTemplate
+    @SuppressWarnings("unchecked")
+    public void shouldGroupInterleavedTuplesLikeSuccessivePuts() {
+        final Multimap<Integer, String> actual = mapOfTuples(Tuple.of(2, "b"), Tuple.of(1, "x"),
+                Tuple.of(2, "a"), Tuple.of(3, "z"), Tuple.of(1, "y"), Tuple.of(2, "a"));
+        final Multimap<Integer, String> expected = this.<Integer, String>emptyMap()
+                .put(2, "b").put(1, "x").put(2, "a").put(3, "z").put(1, "y").put(2, "a");
+        assertThat(actual.toList()).isEqualTo(expected.toList());
+        assertThat(actual.get(2)).isEqualTo(expected.get(2));
+    }
+
     // -- equality
 
     @TestTemplate
