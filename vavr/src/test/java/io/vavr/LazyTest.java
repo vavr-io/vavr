@@ -30,6 +30,7 @@ import java.util.Objects;
 import java.util.Spliterator;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -117,10 +118,43 @@ public class LazyTest extends AbstractValueTest {
     @Nested
     class PeekTests {
         @Test
-        public void shouldPeek() {
+        public void shouldPeekLazily() {
             final Lazy<Integer> lazy = Lazy.of(() -> 1);
             final Lazy<Integer> peek = lazy.peek(v -> assertThat(v).isEqualTo(1));
-            assertThat(peek).isSameAs(lazy);
+            assertThat(lazy.isEvaluated()).isFalse();
+            assertThat(peek.get()).isEqualTo(1);
+            assertThat(lazy.isEvaluated()).isTrue();
+        }
+
+        @Test
+        public void shouldNotEvaluateWhenPeekIsNeverConsumed() {
+            final AtomicBoolean evaluated = new AtomicBoolean(false);
+            final Lazy<Integer> lazy = Lazy.of(() -> {
+                evaluated.set(true);
+                return 1;
+            });
+            final Lazy<Integer> peek = lazy.peek(v -> { });
+            assertThat(evaluated.get()).isFalse();
+            assertThat(lazy.isEvaluated()).isFalse();
+            assertThat(peek).isNotSameAs(lazy);
+        }
+
+        @Test
+        public void shouldPerformPeekActionWhenConsumed() {
+            final AtomicBoolean actionPerformed = new AtomicBoolean(false);
+            final Lazy<Integer> peek = Lazy.of(() -> 1).peek(v -> actionPerformed.set(true));
+            assertThat(actionPerformed.get()).isFalse();
+            assertThat(peek.get()).isEqualTo(1);
+            assertThat(actionPerformed.get()).isTrue();
+        }
+
+        @Test
+        public void shouldMemoizePeekedLazy() {
+            final AtomicInteger count = new AtomicInteger(0);
+            final Lazy<Integer> peek = Lazy.of(count::incrementAndGet).peek(v -> { });
+            assertThat(peek.get()).isEqualTo(1);
+            assertThat(peek.get()).isEqualTo(1);
+            assertThat(count.get()).isEqualTo(1);
         }
     }
 
