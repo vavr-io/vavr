@@ -2148,6 +2148,22 @@ public class JavaConvertersTest {
         });
     }
 
+    @TestTemplate
+    public void shouldSortEmptyListWhenComparatorIsNull() {
+        final java.util.List<Character> list = empty();
+        list.sort(null);
+        assertThat(list).isEmpty();
+    }
+
+    @TestTemplate
+    public void shouldSortNonEmptyListWhenUsingCollectionsSort() {
+        ifSupported(() -> {
+            final java.util.List<Character> list = of('3', '1', '2');
+            java.util.Collections.sort(list);
+            assertThat(list).isEqualTo(asList('1', '2', '3'));
+        });
+    }
+
     // -- spliterator()
 
     @TestTemplate

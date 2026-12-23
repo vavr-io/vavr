@@ -238,12 +238,11 @@ class JavaConverters {
 
         @SuppressWarnings("unchecked")
         @Override
-        public void sort(Comparator<? super T> comparator) {
-            Objects.requireNonNull(comparator, "comparator is null");
+        public void sort(@Nullable Comparator<? super T> comparator) {
             if (isEmpty()) {
                 return;
             }
-            setDelegate(() -> (C) getDelegate().sorted(comparator));
+            setDelegate(() -> (C) (comparator == null ? getDelegate().sorted() : getDelegate().sorted(comparator)));
         }
 
         /**
