@@ -152,6 +152,10 @@ public final class TreeMultimap<K extends @Nullable Object, V extends @Nullable 
         public <K extends @Nullable Object, V2 extends V> TreeMultimap<K, V2> ofEntries(Comparator<? super K> keyComparator, Iterable<? extends Tuple2<? extends K, ? extends V2>> entries) {
             Objects.requireNonNull(keyComparator, "keyComparator is null");
             Objects.requireNonNull(entries, "entries is null");
+            if (containerType == ContainerType.SEQ) {
+                return new TreeMultimap<>(Multimaps.groupSeqEntries(TreeMap.empty(keyComparator), entries),
+                        containerType, emptyContainer);
+            }
             TreeMultimap<K, V2> result = empty(keyComparator);
             for (Tuple2<? extends K, ? extends V2> entry : entries) {
                 result = result.put(entry._1, entry._2);
@@ -188,11 +192,7 @@ public final class TreeMultimap<K extends @Nullable Object, V extends @Nullable 
         public final <K extends @Nullable Object, V2 extends V> TreeMultimap<K, V2> ofEntries(Comparator<? super K> keyComparator, Tuple2<? extends K, ? extends V2> ... entries) {
             Objects.requireNonNull(keyComparator, "keyComparator is null");
             Objects.requireNonNull(entries, "entries is null");
-            TreeMultimap<K, V2> result = empty(keyComparator);
-            for (Tuple2<? extends K, ? extends V2> entry : entries) {
-                result = result.put(entry._1, entry._2);
-            }
-            return result;
+            return ofEntries(keyComparator, java.util.Arrays.asList(entries));
         }
 
         /**

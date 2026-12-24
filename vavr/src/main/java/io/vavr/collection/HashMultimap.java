@@ -123,6 +123,10 @@ public final class HashMultimap<K extends @Nullable Object, V extends @Nullable 
          */
         public <K extends @Nullable Object, V2 extends V> HashMultimap<K, V2> ofEntries(Iterable<? extends Tuple2<? extends K, ? extends V2>> entries) {
             Objects.requireNonNull(entries, "entries is null");
+            if (containerType == ContainerType.SEQ) {
+                return new HashMultimap<>(Multimaps.groupSeqEntries(HashMap.empty(), entries),
+                        containerType, emptyContainer);
+            }
             HashMultimap<K, V2> result = empty();
             for (Tuple2<? extends K, ? extends V2> entry : entries) {
                 result = result.put(entry._1, entry._2);
@@ -139,13 +143,10 @@ public final class HashMultimap<K extends @Nullable Object, V extends @Nullable 
          * @return A new HashMultimap containing the given entries.
          */
         @SafeVarargs
+        @SuppressWarnings("varargs")
         public final <K extends @Nullable Object, V2 extends V> HashMultimap<K, V2> ofEntries(Tuple2<? extends K, ? extends V2> ... entries) {
             Objects.requireNonNull(entries, "entries is null");
-            HashMultimap<K, V2> result = empty();
-            for (Tuple2<? extends K, ? extends V2> entry : entries) {
-                result = result.put(entry._1, entry._2);
-            }
-            return result;
+            return ofEntries(java.util.Arrays.asList(entries));
         }
 
         /**
