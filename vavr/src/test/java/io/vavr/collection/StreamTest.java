@@ -684,6 +684,18 @@ public class StreamTest extends AbstractLinearSeqTest {
     }
 
     @Nested
+    class IndexOfSliceTests {
+        @Test
+        void shouldFindEmptySliceWithoutEvaluatingTheRemainingStream() {
+            final Stream<Integer> stream = Stream.cons(1, () -> Stream.cons(2, () -> {
+                throw new AssertionError("An empty slice should not require the remaining tail");
+            }));
+
+            assertThat(stream.indexOfSlice(Stream.empty(), 1)).isEqualTo(1);
+        }
+    }
+
+    @Nested
     class IsdefinedatTests {
         @Test
         public void shouldBeDefinedAtNonNegativeIndexWhenInfinitelyLong() {
