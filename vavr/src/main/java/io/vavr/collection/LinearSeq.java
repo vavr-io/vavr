@@ -202,6 +202,9 @@ public interface LinearSeq<T extends @Nullable Object> extends Seq<T> {
             if (predicate.test(these.head())) {
                 last = i;
             }
+            if (i == end) {
+                break;
+            }
             these = these.tail();
             i++;
         }
