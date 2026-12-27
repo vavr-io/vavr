@@ -221,63 +221,49 @@ final class FutureImpl<T extends @Nullable Object> implements Future<T> {
                 final long duration = (unit == null) ? -1 : unit.toNanos(timeout);
                 final Thread waitingThread = Thread.currentThread();
 
-                boolean threadEnqueued = false;
-
-                /**
-                 * Parks the current thread (the thread that called {@code await()}), which may be
-                 * different from the {@code Thread} running this Future's computation.
-                 * <p>
-                 * LockSupport.park() / parkNanos() may return when the Thread is permitted to be scheduled again.
-                 * If so, the Future's tryComplete() method wasn't called yet. In that case the block() method is
-                 * called again. The remaining timeout is recalculated accordingly.
-                 * <p>
-                 * On timeout or interruption of the waiting thread, returns {@code true} to stop blocking without
-                 * completing this Future (those conditions are local to the waiter).
-                 *
-                 * @return true if blocking is no longer needed (completed, timed out, or interrupted), false otherwise
-                 */
                 @Override
-                // Invariants NullAway cannot express: this blocker only runs while the Future is
-                // incomplete, so `waiters` is still non-null; and `timeout > -1` only holds for the
-                // _await overload that passes a non-null TimeUnit.
-                @SuppressWarnings("NullAway")
                 public boolean block() {
+                    lock.lock();
                     try {
-                        if (!threadEnqueued) {
-                            lock.lock();
-                            try {
-                                waiters = waiters.enqueue(waitingThread);
-                            } finally {
-                                lock.unlock();
-                            }
-                            threadEnqueued = true;
-                        }
-                        if (timeout > -1) {
-                            final long delta = System.nanoTime() - start;
-                            final long remainder = duration - delta;
-                            LockSupport.parkNanos(remainder); // returns immediately if remainder <= 0
-                            if (System.nanoTime() - start > duration) {
-                                // Timeout is local to this waiter; do not poison the shared Future.
-                                return true;
-                            }
-                        } else {
-                            LockSupport.park();
-                        }
-                        if (waitingThread.isInterrupted()) {
-                            // Interrupt is local to this waiter; do not poison the shared Future.
+                        // Completion may have taken the queue since isReleasable() was called.
+                        if (waiters == null) {
                             return true;
                         }
-                    } catch (Throwable x) {
-                        tryComplete(Try.failure(x));
+                        waiters = waiters.enqueue(waitingThread);
+                    } finally {
+                        lock.unlock();
                     }
-                    return isCompleted();
+
+                    // A spurious wakeup must not register this waiter a second time.
+                    while (!isReleasable()) {
+                        if (duration < 0) {
+                            LockSupport.park();
+                        } else {
+                            LockSupport.parkNanos(duration - (System.nanoTime() - start));
+                        }
+                    }
+
+                    if (!isCompleted()) {
+                        lock.lock();
+                        try {
+                            if (waiters != null) {
+                                waiters = waiters.removeFirst(thread -> thread == waitingThread);
+                            }
+                        } finally {
+                            lock.unlock();
+                        }
+                    }
+                    return true;
                 }
 
                 @Override
                 public boolean isReleasable() {
-                    return isCompleted();
+                    return isCompleted() || waitingThread.isInterrupted()
+                        || (duration >= 0 && System.nanoTime() - start >= duration);
                 }
             });
+        } catch (InterruptedException x) {
+            Thread.currentThread().interrupt();
         } catch (Throwable x) {
             tryComplete(Try.failure(x));
         }
