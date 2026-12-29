@@ -93,6 +93,19 @@ public class CharSeqTest {
         }
 
         @Test
+        public void shouldCreateCharSeqFromSingleUseIterable() {
+            final AtomicInteger iteratorCount = new AtomicInteger();
+            final Iterable<Character> elements = () -> {
+                if (iteratorCount.incrementAndGet() > 1) {
+                    throw new IllegalStateException("iterator() called more than once");
+                }
+                return Arrays.asList('a', 'b', 'c').iterator();
+            };
+            assertThat(CharSeq.ofAll(elements)).isEqualTo(CharSeq.of("abc"));
+            assertThat(iteratorCount.get()).isEqualTo(1);
+        }
+
+        @Test
         public void shouldReturnSelfWhenIterableIsInstanceOfCharSeq() {
             final CharSeq source = CharSeq.ofAll(Arrays.asList('a', 'b', 'c'));
             final CharSeq target = CharSeq.ofAll(source);
@@ -1908,6 +1921,27 @@ public class CharSeqTest {
         public void shouldNotStartsWithIterableWhenOffsetIsNegative() {
             assertThat(CharSeq.of('a', 'b', 'c').startsWith(List.<Character>empty(), -1)).isFalse();
             assertThat(CharSeq.of('a', 'b', 'c').startsWith(List.of('a'), -1)).isFalse();
+        }
+
+        @Test
+        public void shouldStartsWithSingleUseIterable() {
+            final AtomicInteger iteratorCount = new AtomicInteger();
+            final Iterable<Character> prefix = () -> {
+                if (iteratorCount.incrementAndGet() > 1) {
+                    throw new IllegalStateException("iterator() called more than once");
+                }
+                return Arrays.asList('b', 'c').iterator();
+            };
+            assertThat(CharSeq.of('a', 'b', 'c').startsWith(prefix, 1)).isTrue();
+            assertThat(iteratorCount.get()).isEqualTo(1);
+        }
+
+        @Test
+        public void shouldNotEvaluatePrefixTailAfterStartsWithMismatch() {
+            final Stream<Character> prefix = Stream.cons('x', () -> {
+                throw new AssertionError("tail evaluated");
+            });
+            assertThat(CharSeq.of('a', 'b', 'c').startsWith(prefix, 0)).isFalse();
         }
 
         @Test
