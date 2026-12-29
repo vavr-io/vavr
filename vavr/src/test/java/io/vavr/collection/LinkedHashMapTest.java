@@ -287,6 +287,34 @@ public class LinkedHashMapTest extends AbstractMapTest {
             final Map<Integer, String> actual = map.replace(Tuple.of(2, "b"), Tuple.of(2, "b"));
             assertThat(actual).isSameAs(map);
         }
+
+        @Test
+        public void shouldPreserveOrderWhenReplaceAllKeepsTheSameKey() {
+            final Map<Integer, String> map = LinkedHashMap.of(1, "a", 2, "b", 3, "c");
+            final Map<Integer, String> actual = map.replaceAll(Tuple.of(2, "b"), Tuple.of(2, "B"));
+            Assertions.assertThat(actual.toList()).containsExactly(Tuple.of(1, "a"), Tuple.of(2, "B"), Tuple.of(3, "c"));
+        }
+
+        @Test
+        public void shouldPreserveOrderWhenReplaceAllUsesANewKey() {
+            final Map<Integer, String> map = LinkedHashMap.of(1, "a", 2, "b", 3, "c");
+            final Map<Integer, String> actual = map.replaceAll(Tuple.of(2, "b"), Tuple.of(4, "B"));
+            Assertions.assertThat(actual.toList()).containsExactly(Tuple.of(1, "a"), Tuple.of(4, "B"), Tuple.of(3, "c"));
+        }
+
+        @Test
+        public void shouldPreserveOrderWhenReplaceAllUsesAnExistingKey() {
+            final Map<Integer, String> map = LinkedHashMap.of(1, "a", 2, "b", 3, "c", 4, "d");
+            final Map<Integer, String> actual = map.replaceAll(Tuple.of(2, "b"), Tuple.of(4, "B"));
+            Assertions.assertThat(actual.toList()).containsExactly(Tuple.of(1, "a"), Tuple.of(4, "B"), Tuple.of(3, "c"));
+        }
+
+        @Test
+        public void shouldPreserveOrderWhenReplaceAllReplacesAnEntryWithItself() {
+            final Map<Integer, String> map = LinkedHashMap.of(1, "a", 2, "b", 3, "c");
+            final Map<Integer, String> actual = map.replaceAll(Tuple.of(2, "b"), Tuple.of(2, "b"));
+            Assertions.assertThat(actual.toList()).isEqualTo(map.toList());
+        }
     }
 
     // -- scan, scanLeft, scanRight
