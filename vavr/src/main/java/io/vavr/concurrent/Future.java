@@ -39,8 +39,8 @@ import org.jspecify.annotations.Nullable;
  * Represents the result of an asynchronous computation that becomes available at some point in the future.
  * Callback-based operations (e.g. {@link #map(Function)}, {@link #flatMap(Function)}, {@link #onComplete(Consumer)},
  * {@link #andThen(Consumer)}) are non-blocking. {@link #await()}, {@link #await(long, TimeUnit)}, {@link #get()},
- * {@link #isEmpty()}, {@link #iterator()} and the other {@link Value} accessors built on them block the calling
- * thread until this {@code Future} completes.
+ * {@link #isEmpty()}, {@link #iterator()} and the other {@link Value} accessors built on them may block the
+ * calling thread until this {@code Future} completes, the wait times out or the thread is interrupted.
  *
  * <p>The underlying {@link java.util.concurrent.Executor} is used to execute asynchronous handlers, for example via
  * {@code onComplete(...)}.</p>
@@ -692,21 +692,23 @@ public interface Future<T extends @Nullable Object> extends Value<T> {
     /**
      * Blocks the current thread until this {@code Future} is completed, or returns immediately if it is already completed.
      *
-     * <p>If the current thread is interrupted while waiting, a failed {@code Future} is returned whose failure
-     * is an {@link ExecutionException} wrapping the {@link InterruptedException}.</p>
+     * <p>If the current thread is interrupted while waiting, this method returns without completing this
+     * {@code Future}. The interrupt status of the current thread remains set. The underlying computation and
+     * other waiters are unaffected. Callers may use {@link #isCompleted()} to distinguish interruption from
+     * completion.</p>
      *
      * @return this {@code Future} instance
      */
     Future<T> await();
 
     /**
-     * Blocks the current thread until this {@code Future} is completed, or returns immediately if it is already completed.
+     * Blocks the current thread until this {@code Future} is completed or the given timeout elapses,
+     * or returns immediately if it is already completed.
      *
-     * <p>If the current thread is interrupted while waiting, a failed {@code Future} is returned whose failure
-     * is an {@link ExecutionException} wrapping the {@link InterruptedException}.</p>
-     *
-     * <p>If the specified timeout is reached before completion, a failed {@code Future} is returned containing
-     * a {@link TimeoutException}.</p>
+     * <p>Timeout and interruption are local to the waiting thread: they do not complete or fail this
+     * {@code Future}. Other waiters and the underlying computation are unaffected. After return, use
+     * {@link #isCompleted()} to distinguish timeout or interruption from actual completion
+     * ({@code !future.await(timeout, unit).isCompleted()} means the wait ended without completion).</p>
      *
      * @param timeout the maximum time to wait
      * @param unit    the time unit of the timeout argument
@@ -1135,13 +1137,16 @@ public interface Future<T extends @Nullable Object> extends Value<T> {
      * Returns the value of this {@code Future} if it completed successfully, or throws the underlying exception
      * if it completed with a failure. Blocks the current thread if the computation is not yet finished.
      *
-     * <p><strong>Note:</strong> If the computation failed, the underlying {@link Throwable} cause is thrown.</p>
+     * <p>If interrupted before a result is available, the caller receives an {@link ExecutionException}
+     * wrapping an {@link InterruptedException}. The interrupt flag remains set. This does not complete the future.</p>
      *
      * @return the successful result of this {@code Future}
      */
     @Override
     default T get() {
-        return await().getValue().get().get();
+        return await().getValue()
+            .getOrElse(() -> Try.failure(new ExecutionException(new InterruptedException())))
+            .get();
     }
 
     /**
@@ -1155,13 +1160,13 @@ public interface Future<T extends @Nullable Object> extends Value<T> {
     }
 
     /**
-     * Checks, if this future has no value. Blocks until this {@code Future} completes, via {@link #await()}.
+     * Waits for this {@code Future} via {@link #await()} and checks if it has no value.
      *
-     * @return true, if this future failed (has no value), false if it succeeded with a value.
+     * @return true if this future failed or the wait was interrupted before completion, false on success.
      */
     @Override
     default boolean isEmpty() {
-        return await().getValue().get().isEmpty();
+        return !await().isSuccess();
     }
 
     /**

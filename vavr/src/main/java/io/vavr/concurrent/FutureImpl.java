@@ -23,12 +23,10 @@ import io.vavr.control.Option;
 import io.vavr.control.Try;
 import java.util.Objects;
 import java.util.concurrent.CancellationException;
-import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.ForkJoinPool;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.TimeoutException;
 import java.util.concurrent.locks.Lock;
 import java.util.concurrent.locks.LockSupport;
 import java.util.concurrent.locks.ReentrantLock;
@@ -209,10 +207,8 @@ final class FutureImpl<T extends @Nullable Object> implements Future<T> {
      * {@code LockSupport.parkNanos(remaining)} is called, with the remaining nanos recomputed from
      * {@code start}, {@code timeout} and {@code unit} on each iteration.
      * <p>
-     * If a timeout &gt; -1 is specified and the deadline is not met, this Future fails with a {@link TimeoutException}.
-     * <p>
-     * If the waiting thread was interrupted, this Future fails with an {@link ExecutionException}
-     * whose cause is an {@link InterruptedException}.
+     * Timeout and interruption are local to the waiting thread: they stop waiting without completing
+     * this Future. The underlying computation and other waiters are unaffected.
      *
      * @param start   the start time in nanos, based on {@linkplain System#nanoTime()}
      * @param timeout a timeout in the given {@code unit} of time
@@ -225,58 +221,49 @@ final class FutureImpl<T extends @Nullable Object> implements Future<T> {
                 final long duration = (unit == null) ? -1 : unit.toNanos(timeout);
                 final Thread waitingThread = Thread.currentThread();
 
-                boolean threadEnqueued = false;
-
-                /**
-                 * Parks the current thread (the thread that called {@code await()}), which may be
-                 * different from the {@code Thread} running this Future's computation.
-                 * <p>
-                 * LockSupport.park() / parkNanos() may return when the Thread is permitted to be scheduled again.
-                 * If so, the Future's tryComplete() method wasn't called yet. In that case the block() method is
-                 * called again. The remaining timeout is recalculated accordingly.
-                 *
-                 * @return true, if this Future is completed, false otherwise
-                 */
                 @Override
-                // Invariants NullAway cannot express: this blocker only runs while the Future is
-                // incomplete, so `waiters` is still non-null; and `timeout > -1` only holds for the
-                // _await overload that passes a non-null TimeUnit.
-                @SuppressWarnings("NullAway")
                 public boolean block() {
+                    lock.lock();
                     try {
-                        if (!threadEnqueued) {
-                            lock.lock();
-                            try {
-                                waiters = waiters.enqueue(waitingThread);
-                            } finally {
-                                lock.unlock();
-                            }
-                            threadEnqueued = true;
+                        // Completion may have taken the queue since isReleasable() was called.
+                        if (waiters == null) {
+                            return true;
                         }
-                        if (timeout > -1) {
-                            final long delta = System.nanoTime() - start;
-                            final long remainder = duration - delta;
-                            LockSupport.parkNanos(remainder); // returns immediately if remainder <= 0
-                            if (System.nanoTime() - start > duration) {
-                                tryComplete(Try.failure(new TimeoutException("timeout after " + timeout + " " + unit.name().toLowerCase())));
-                            }
-                        } else {
-                            LockSupport.park();
-                        }
-                        if (waitingThread.isInterrupted()) {
-                            tryComplete(Try.failure(new ExecutionException(new InterruptedException())));
-                        }
-                    } catch (Throwable x) {
-                        tryComplete(Try.failure(x));
+                        waiters = waiters.enqueue(waitingThread);
+                    } finally {
+                        lock.unlock();
                     }
-                    return isCompleted();
+
+                    // A spurious wakeup must not register this waiter a second time.
+                    while (!isReleasable()) {
+                        if (duration < 0) {
+                            LockSupport.park();
+                        } else {
+                            LockSupport.parkNanos(duration - (System.nanoTime() - start));
+                        }
+                    }
+
+                    if (!isCompleted()) {
+                        lock.lock();
+                        try {
+                            if (waiters != null) {
+                                waiters = waiters.removeFirst(thread -> thread == waitingThread);
+                            }
+                        } finally {
+                            lock.unlock();
+                        }
+                    }
+                    return true;
                 }
 
                 @Override
                 public boolean isReleasable() {
-                    return isCompleted();
+                    return isCompleted() || waitingThread.isInterrupted()
+                        || (duration >= 0 && System.nanoTime() - start >= duration);
                 }
             });
+        } catch (InterruptedException x) {
+            Thread.currentThread().interrupt();
         } catch (Throwable x) {
             tryComplete(Try.failure(x));
         }

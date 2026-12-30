@@ -27,6 +27,7 @@ import io.vavr.Tuple;
 import io.vavr.Tuple2;
 import io.vavr.collection.Iterator;
 import io.vavr.collection.List;
+import io.vavr.collection.Queue;
 import io.vavr.collection.Seq;
 import io.vavr.collection.Stream;
 import io.vavr.control.Option;
@@ -46,9 +47,9 @@ import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.SynchronousQueue;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.locks.LockSupport;
 import java.util.function.Function;
 import org.assertj.core.api.IterableAssert;
 import org.junit.jupiter.api.Nested;
@@ -535,24 +536,105 @@ public class FutureTest extends AbstractValueTest {
             });
             assertThat(future.get()).isEqualTo(1);
         }
+
+        @Test
+        public void shouldFailOnlyTheInterruptedGet() {
+            final Promise<Integer> promise = Promise.make();
+            final Future<Integer> future = promise.future();
+            Thread.currentThread().interrupt();
+            try {
+                final ExecutionException failure = assertThrows(ExecutionException.class, future::get);
+                assertThat(failure.getCause()).isInstanceOf(InterruptedException.class);
+                assertThat(Thread.currentThread().isInterrupted()).isTrue();
+            } finally {
+                Thread.interrupted();
+            }
+            promise.success(42);
+            assertThat(future.get()).isEqualTo(42);
+        }
+
+        @Test
+        public void shouldReportEmptyWhenInterruptedBeforeCompletion() {
+            final Promise<Integer> promise = Promise.make();
+            final Future<Integer> future = promise.future();
+            Thread.currentThread().interrupt();
+            try {
+                assertThat(future.isEmpty()).isTrue();
+                assertThat(Thread.currentThread().isInterrupted()).isTrue();
+            } finally {
+                Thread.interrupted();
+            }
+            promise.success(42);
+            assertThat(future.isEmpty()).isFalse();
+        }
     }
 
     @Nested
     class AwaitTimeoutTimeunitTests {
         @Test
-        public void shouldAwaitAndTimeout() {
-            final long timeout = 100;
-            final Future<Void> future = Future.run(() -> {
-                long millis = 1;
-                while ((millis = millis << 1) < 1024) {
-                    Thread.sleep(millis);
-                }
+        public void shouldNotRetainTimedOutWaiters() throws ReflectiveOperationException {
+            final Promise<Integer> promise = Promise.make();
+            final Future<Integer> future = promise.future();
+            for (int i = 0; i < 3; i++) {
+                assertThat(future.await(0, MILLISECONDS)).isSameAs(future);
+            }
+            future.await(1, MILLISECONDS);
+            assertThat(future.isCompleted()).isFalse();
+            assertThat(waitersOf(future)).isEmpty();
+            promise.success(42);
+            assertThat(future.get()).isEqualTo(42);
+        }
+
+        @Test
+        public void shouldKeepAnotherWaiterRegisteredAfterTimeout() throws InterruptedException {
+            final Promise<Integer> promise = Promise.make();
+            final Future<Integer> future = promise.future();
+            final AtomicReference<Integer> result = new AtomicReference<>();
+            final Thread waiter = new Thread(() -> {
+                // The first park may return before the promise completes.
+                LockSupport.unpark(Thread.currentThread());
+                result.set(future.get());
             });
-            final Future<Void> returnedFuture = future.await(timeout, TimeUnit.MILLISECONDS);
-            assertThat(returnedFuture).isSameAs(future);
-            assertThat(future.isFailure()).isTrue();
-            assertThat(future.getCause().get()).isInstanceOf(TimeoutException.class);
-            assertThat(future.getCause().get().getMessage()).isEqualTo("timeout after 100 milliseconds");
+            waiter.start();
+            try {
+                waitUntil(() -> waiter.getState() == Thread.State.WAITING);
+                future.await(1, MILLISECONDS);
+                assertThat(future.isCompleted()).isFalse();
+                promise.success(42);
+                waiter.join(5000);
+                assertThat(result.get()).isEqualTo(42);
+            } finally {
+                waiter.interrupt();
+            }
+        }
+
+        @Test
+        public void shouldRemoveOnlyTheInterruptedWaiter() throws Exception {
+            final Promise<Integer> promise = Promise.make();
+            final Future<Integer> future = promise.future();
+            final AtomicBoolean interrupted = new AtomicBoolean();
+            final Thread waiter = new Thread(() -> {
+                future.await();
+                interrupted.set(Thread.currentThread().isInterrupted());
+            });
+            waiter.start();
+            try {
+                waitUntil(() -> waiter.getState() == Thread.State.WAITING);
+                waiter.interrupt();
+                waiter.join(5000);
+                assertThat(interrupted.get()).isTrue();
+                assertThat(future.isCompleted()).isFalse();
+                assertThat(waitersOf(future)).isEmpty();
+            } finally {
+                promise.trySuccess(7);
+            }
+            assertThat(future.get()).isEqualTo(7);
+        }
+
+        private Queue<?> waitersOf(Future<?> future) throws ReflectiveOperationException {
+            final var field = FutureImpl.class.getDeclaredField("waiters");
+            field.setAccessible(true);
+            return (Queue<?>) field.get(future);
         }
 
         @Test
