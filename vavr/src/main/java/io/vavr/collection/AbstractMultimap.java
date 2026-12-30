@@ -517,7 +517,23 @@ abstract class AbstractMultimap<K extends @Nullable Object, V extends @Nullable 
     public M replace(Tuple2<K, V> currentElement, Tuple2<K, V> newElement) {
         Objects.requireNonNull(currentElement, "currentElement is null");
         Objects.requireNonNull(newElement, "newElement is null");
-        return (M) (contains(currentElement) ? remove(currentElement._1, currentElement._2).put(newElement) : this);
+        if (!contains(currentElement)) {
+            return (M) this;
+        }
+        // Rebuild from the entries in iteration order, substituting the first
+        // matching entry in place, so that a LinkedHashMultimap keeps the
+        // position of the replaced entry instead of moving its key to the end.
+        List<Tuple2<K, V>> entries = List.empty();
+        boolean replaced = false;
+        for (Tuple2<K, V> entry : this) {
+            if (!replaced && entry.equals(currentElement)) {
+                entries = entries.append(newElement);
+                replaced = true;
+            } else {
+                entries = entries.append(entry);
+            }
+        }
+        return (M) createFromEntries(entries);
     }
 
     @SuppressWarnings("unchecked")
@@ -535,13 +551,29 @@ abstract class AbstractMultimap<K extends @Nullable Object, V extends @Nullable 
     @SuppressWarnings("unchecked")
     @Override
     public M replaceValue(K key, V value) {
-        return (M) (containsKey(key) ? remove(key).put(key, value) : this);
+        if (!containsKey(key)) {
+            return (M) this;
+        }
+        // Emit the single new entry where the key first occurs and drop its
+        // remaining entries, preserving the key's position in a LinkedHashMultimap.
+        List<Tuple2<K, V>> entries = List.empty();
+        boolean replaced = false;
+        for (Tuple2<K, V> entry : this) {
+            if (Objects.equals(entry._1, key)) {
+                if (!replaced) {
+                    entries = entries.append(Tuple.of(key, value));
+                    replaced = true;
+                }
+            } else {
+                entries = entries.append(entry);
+            }
+        }
+        return (M) createFromEntries(entries);
     }
 
-    @SuppressWarnings("unchecked")
     @Override
     public M replace(K key, V oldValue, V newValue) {
-        return (M) (contains(Tuple(key, oldValue)) ? remove(key, oldValue).put(key, newValue) : this);
+        return replace(Tuple(key, oldValue), Tuple(key, newValue));
     }
 
     @SuppressWarnings("unchecked")

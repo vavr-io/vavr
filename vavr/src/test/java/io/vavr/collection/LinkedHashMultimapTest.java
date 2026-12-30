@@ -18,6 +18,7 @@
  */
 package io.vavr.collection;
 
+import io.vavr.Tuple;
 import io.vavr.Tuple2;
 import java.math.BigDecimal;
 import java.util.*;
@@ -26,6 +27,7 @@ import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.stream.*;
 import java.util.stream.Stream;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestTemplate;
 
 public class LinkedHashMultimapTest extends AbstractMultimapTest {
@@ -250,5 +252,30 @@ public class LinkedHashMultimapTest extends AbstractMultimapTest {
     public void shouldReturnTrueWhenIsSequentialCalled() {
         final Multimap<Integer, Integer> map = LinkedHashMultimap.withSeq().of(1, 2, 3, 4);
         assertThat(map.isSequential()).isTrue();
+    }
+
+    // -- replace / replaceValue preserve insertion order
+
+    @Test
+    public void shouldPreserveOrderWhenReplacingAnEntry() {
+        final LinkedHashMultimap<Integer, String> map = LinkedHashMultimap.withSet().of(1, "a", 2, "b", 3, "c");
+        assertThat(map.replace(Tuple.of(2, "b"), Tuple.of(2, "B")).toList())
+          .containsExactly(Tuple.of(1, "a"), Tuple.of(2, "B"), Tuple.of(3, "c"));
+        assertThat(map.replace(2, "b", "B").toList())
+          .containsExactly(Tuple.of(1, "a"), Tuple.of(2, "B"), Tuple.of(3, "c"));
+    }
+
+    @Test
+    public void shouldPreserveOrderWhenReplacingAValue() {
+        final LinkedHashMultimap<Integer, String> map = LinkedHashMultimap.withSet().of(1, "a", 2, "b", 2, "c", 3, "d");
+        assertThat(map.replaceValue(2, "B").toList())
+          .containsExactly(Tuple.of(1, "a"), Tuple.of(2, "B"), Tuple.of(3, "d"));
+    }
+
+    @Test
+    public void shouldReplaceOnlyTheFirstMatchingEntry() {
+        final LinkedHashMultimap<Integer, String> map = LinkedHashMultimap.withSeq().of(1, "a", 1, "a", 2, "b");
+        assertThat(map.replace(Tuple.of(1, "a"), Tuple.of(1, "x")).toList())
+          .containsExactly(Tuple.of(1, "x"), Tuple.of(1, "a"), Tuple.of(2, "b"));
     }
 }
