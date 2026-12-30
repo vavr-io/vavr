@@ -139,9 +139,6 @@ public final class CharSeq implements CharSequence, IndexedSeq<Character>, Seria
     @SuppressWarnings("unchecked")
     public static CharSeq ofAll(Iterable<? extends Character> elements) {
         Objects.requireNonNull(elements, "elements is null");
-        if (Collections.isEmpty(elements)){
-            return EMPTY;
-        }
         if (elements instanceof CharSeq) {
             return (CharSeq) elements;
         }
@@ -1340,11 +1337,28 @@ public final class CharSeq implements CharSequence, IndexedSeq<Character>, Seria
 
     @Override
     public boolean startsWith(Iterable<? extends Character> that, int offset) {
-        final CharSeq prefix = CharSeq.ofAll(that);
-        if (prefix.isEmpty()) {
-            return offset >= 0;
+        Objects.requireNonNull(that, "that is null");
+        if (offset < 0) {
+            return false;
         }
-        return startsWith(prefix, offset);
+        if (that instanceof CharSeq) {
+            final CharSeq prefix = (CharSeq) that;
+            return prefix.isEmpty() || startsWith(prefix, offset);
+        }
+        if (that instanceof ListView
+                && ((ListView<Character, ?>) that).getDelegate() instanceof CharSeq) {
+            final CharSeq prefix = (CharSeq) ((ListView<Character, ?>) that).getDelegate();
+            return prefix.isEmpty() || startsWith(prefix, offset);
+        }
+        int index = offset;
+        for (Character element : that) {
+            final char character = element;
+            if (index >= length() || back.charAt(index) != character) {
+                return false;
+            }
+            index++;
+        }
+        return true;
     }
 
     @Override
