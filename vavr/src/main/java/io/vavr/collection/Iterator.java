@@ -2522,7 +2522,7 @@ interface IteratorModule {
             this.step = step;
             gap = Math.max(step - size, 0);
             preserve = Math.max(size - step, 0);
-            buffer = take(that, new Object[size], 0, size);
+            buffer = takeFirst(that, size);
         }
 
         @Override
@@ -2557,6 +2557,20 @@ interface IteratorModule {
             for (int i = 0; i < count && source.hasNext(); i++) {
                 source.next();
             }
+        }
+
+        // `size` may be far larger than the source, so the first window grows with the elements actually read.
+        // Subsequent windows are only allocated after a full one, so they can be sized up front.
+        private static Object[] takeFirst(Iterator<?> source, int size) {
+            Object[] result = new Object[Math.min(size, 16)];
+            int i = 0;
+            while (i < size && source.hasNext()) {
+                if (i == result.length) {
+                    result = Arrays.copyOf(result, (int) Math.min(size, 2L * i));
+                }
+                result[i++] = source.next();
+            }
+            return i < result.length ? Arrays.copyOf(result, i) : result;
         }
 
         private static Object[] take(Iterator<?> source, Object[] target, int offset, int count) {
