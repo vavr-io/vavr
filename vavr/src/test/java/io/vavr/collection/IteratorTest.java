@@ -714,6 +714,25 @@ public class IteratorTest extends AbstractTraversableTest {
     }
 
     @Nested
+    class GroupedSizeTests {
+        @Test
+        public void shouldGroupWhenSizeIsMaxValue() {
+            assertThat(Iterator.of(1, 2, 3).grouped(Integer.MAX_VALUE).toList()).isEqualTo(List.of(Array.of(1, 2, 3)));
+        }
+
+        @Test
+        public void shouldSlideWhenSizeIsMaxValue() {
+            assertThat(Iterator.of(1, 2, 3).sliding(Integer.MAX_VALUE).toList()).isEqualTo(List.of(Array.of(1, 2, 3)));
+        }
+
+        @Test
+        public void shouldFillWindowsLargerThanInitialCapacity() {
+            assertThat(Iterator.range(0, 100).grouped(40).toList())
+              .isEqualTo(List.of(Array.range(0, 40), Array.range(40, 80), Array.range(80, 100)));
+        }
+    }
+
+    @Nested
     class PartitionTests {
         @Test
         public void shouldPartition() {
