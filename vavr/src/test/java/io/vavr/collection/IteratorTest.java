@@ -865,6 +865,13 @@ public class IteratorTest extends AbstractTraversableTest {
 
     // ~~~~~~~ DISABLED TESTS ~~~~~~~
 
+    // -- containsAll
+
+    @Test
+    public void shouldStopAtFirstMissingElementOfEndlessElements() {
+        assertThat(Iterator.of(1, 2).containsAll(Stream.from(1))).isFalse();
+    }
+
     // -- equals
 
     @Disabled

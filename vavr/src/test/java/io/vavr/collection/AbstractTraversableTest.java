@@ -409,6 +409,18 @@ public abstract class AbstractTraversableTest extends AbstractValueTest {
         assertThat(actual).isTrue();
     }
 
+    @TestTemplate
+    public void shouldRecognizeNonNilContainsAllElementsInAnotherOrder() {
+        final boolean actual = of(1, 2, 3).containsAll(of(3, 1, 2));
+        assertThat(actual).isTrue();
+    }
+
+    @TestTemplate
+    public void shouldRecognizeNonNilContainsAllRepeatedElements() {
+        final boolean actual = of(1, 2, 3).containsAll(of(2, 2));
+        assertThat(actual).isTrue();
+    }
+
     // -- count
 
     @TestTemplate

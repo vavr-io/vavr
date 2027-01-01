@@ -1492,6 +1492,22 @@ public interface Iterator<T extends @Nullable Object> extends java.util.Iterator
     // -- Overridden methods of Traversable
 
     @Override
+    default boolean containsAll(Iterable<? extends T> elements) {
+        Objects.requireNonNull(elements, "elements is null");
+        // this can be traversed only once, so the elements that were passed are remembered
+        final java.util.Set<T> passed = new java.util.HashSet<>();
+        for (T element : elements) {
+            while (!passed.contains(element)) {
+                if (!hasNext()) {
+                    return false;
+                }
+                passed.add(next());
+            }
+        }
+        return true;
+    }
+
+    @Override
     default Iterator<T> distinct() {
         if (!hasNext()) {
             return empty();
