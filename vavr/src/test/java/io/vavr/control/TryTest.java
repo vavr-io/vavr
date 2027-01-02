@@ -144,6 +144,26 @@ public class TryTest extends AbstractValueTest {
         }
 
         @Test
+        public void shouldPreserveOriginalFailureWhenCheckedRunnableRethrowsIt() {
+            final IllegalStateException original = new IllegalStateException("original");
+            final Try<Object> failure = Try.failure(original);
+            final Try<Object> result = failure.andFinallyTry(() -> { throw original; });
+            assertThat(result).isSameAs(failure);
+            assertThat(result.getCause()).isSameAs(original);
+            assertThat(original.getSuppressed()).isEmpty();
+        }
+
+        @Test
+        public void shouldPreserveOriginalFailureWhenRunnableRethrowsIt() {
+            final IllegalStateException original = new IllegalStateException("original");
+            final Try<Object> failure = Try.failure(original);
+            final Try<Object> result = failure.andFinally(() -> { throw original; });
+            assertThat(result).isSameAs(failure);
+            assertThat(result.getCause()).isSameAs(original);
+            assertThat(original.getSuppressed()).isEmpty();
+        }
+
+        @Test
         public void shouldRethrowFatalThrowableFromRunnableOnSuccess() {
             assertThrows(InterruptedException.class, () ->
               Try.success(1).andFinallyTry(() -> { throw new InterruptedException(); }));
