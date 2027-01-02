@@ -614,6 +614,12 @@ public abstract class AbstractSeqTest extends AbstractTraversableRangeTest {
         }
 
         @Test
+        public void shouldFindEmptySliceWhenStartEqualsLength() {
+            assertThat(of(1, 2, 3).indexOfSlice(empty(), 3)).isEqualTo(3);
+            assertThat(of(1, 2, 3).indexOfSliceOption(empty(), 3)).isEqualTo(Option.some(3));
+        }
+
+        @Test
         public void shouldNotFindEmptySliceWhenStartIsGreaterThanLength() {
             assertThat(of(1, 2, 3).indexOfSlice(empty(), 4)).isEqualTo(-1);
             assertThat(of(1, 2, 3).indexOfSliceOption(empty(), 4)).isEqualTo(Option.none());
