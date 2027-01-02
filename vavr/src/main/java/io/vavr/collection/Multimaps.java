@@ -30,6 +30,26 @@ import org.jspecify.annotations.Nullable;
  */
 class Multimaps {
 
+    static <K extends @Nullable Object, V extends @Nullable Object> Map<K, Traversable<V>> groupSeqEntries(
+            Map<K, List<V>> groups, Iterable<? extends Tuple2<? extends K, ? extends V>> entries) {
+        // Appending to a List copies the entire prefix for every repeated key.
+        boolean hasRepeatedKeys = false;
+        for (Tuple2<? extends K, ? extends V> entry : entries) {
+            final List<V> values = groups.get(entry._1).getOrElse(List.empty());
+            hasRepeatedKeys |= !values.isEmpty();
+            groups = groups.put(entry._1, values.prepend(entry._2));
+        }
+        // Only replace repeated groups so a single duplicate need not rebuild the whole map.
+        if (hasRepeatedKeys) {
+            for (Tuple2<K, List<V>> group : groups) {
+                if (group._2.length() > 1) {
+                    groups = groups.put(group._1, group._2.reverse());
+                }
+            }
+        }
+        return Map.narrow(groups);
+    }
+
     @SuppressWarnings("unchecked")
     static <K extends @Nullable Object, V extends @Nullable Object, M extends Multimap<K, V>> M ofJavaMap(M source, java.util.Map<? extends K, ? extends V> map) {
         Objects.requireNonNull(map, "map is null");

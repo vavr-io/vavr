@@ -30,6 +30,7 @@ import java.util.function.Supplier;
 import java.util.stream.Collector;
 import java.util.stream.Stream;
 import org.assertj.core.api.Assertions;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestTemplate;
 
 public class TreeMultimapTest extends AbstractMultimapTest {
@@ -217,6 +218,16 @@ public class TreeMultimapTest extends AbstractMultimapTest {
         }
     }
     
+
+    @Test
+    public void shouldGroupSequenceEntriesByKeyComparator() {
+        final Comparator<String> byLength = Comparator.comparingInt(String::length);
+        final TreeMultimap<String, Integer> map = TreeMultimap.withSeq().ofEntries(byLength,
+                List.of(new Tuple2<>("aa", 3), new Tuple2<>("b", 1), new Tuple2<>("cc", 2)));
+
+        Assertions.assertThat(map.keySet().toList().map(String::length)).isEqualTo(List.of(1, 2));
+        Assertions.assertThat(map.get("dd").get()).isEqualTo(List.of(3, 2));
+    }
 
     // -- toJavaMap
 
