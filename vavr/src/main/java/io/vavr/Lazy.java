@@ -245,11 +245,35 @@ public final class Lazy<T extends @Nullable Object> implements Value<T>, Supplie
         return this.<@Nullable Void>map(ignored -> null);
     }
 
+    /**
+     * Lazily performs the given {@code action} on the value of this {@code Lazy} when the returned
+     * {@code Lazy} is consumed, e.g. by calling {@link #get()}.
+     *
+     * <p>Unlike {@link Value#peek(Consumer)}, calling {@code peek} itself does not evaluate this
+     * {@code Lazy}: if the returned instance is never consumed, neither the action nor this
+     * {@code Lazy}'s computation is performed. The returned {@code Lazy} is memoized, so the action
+     * is performed at most once.</p>
+     *
+     * <p>Example:</p>
+     * <pre>{@code
+     * // does not print anything
+     * Lazy<Integer> testee = Lazy.of(() -> 1).peek(i -> System.out.println(i));
+     *
+     * // prints 1 and memoizes it
+     * int i = testee.get();
+     * }</pre>
+     *
+     * @param action a non-null action to perform on the value when the returned {@code Lazy} is consumed
+     * @return a new, unevaluated {@code Lazy} that performs {@code action} on consumption
+     */
     @Override
     public Lazy<T> peek(Consumer<? super T> action) {
         Objects.requireNonNull(action, "action is null");
-        action.accept(get());
-        return this;
+        return Lazy.of(() -> {
+            final T val = get();
+            action.accept(val);
+            return val;
+        });
     }
 
     /**
