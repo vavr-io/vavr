@@ -1283,16 +1283,18 @@ public interface Try<T extends @Nullable Object> extends Value<T>, Serializable 
      * {@link Try.Success} or {@link Try.Failure}.
      *
      * <p>If this {@code Try} is already a {@link Try.Failure} and the runnable also throws, the
-     * original failure is preserved and the runnable's exception is added as
+     * original failure is preserved and any distinct exception thrown by the runnable is added as
      * {@linkplain Throwable#addSuppressed(Throwable) suppressed} — analogous to how Java's
      * {@code try}-with-resources attaches an exception thrown by {@code close()} to the primary
-     * exception (JLS §14.20.3). A fatal throwable (see the class-level documentation) thrown by the
+     * exception (JLS §14.20.3). If the runnable rethrows the original exception, it is not added
+     * to itself. A fatal throwable (see the class-level documentation) thrown by the
      * runnable is rethrown instead, regardless of the state of this {@code Try}.</p>
      *
      * @param runnable a final action to perform
      * @return this {@code Try} if the runnable succeeds; if the runnable throws, this same {@code Try} with the
-     *         exception added as {@linkplain Throwable#addSuppressed(Throwable) suppressed} when this was already
-     *         a {@link Try.Failure}, or a new {@link Try.Failure} wrapping the exception when this was a {@link Success}
+     *         exception added as {@linkplain Throwable#addSuppressed(Throwable) suppressed} (unless it is the
+     *         original exception) when this was already a {@link Try.Failure}, or a new {@link Try.Failure}
+     *         wrapping the exception when this was a {@link Success}
      * @throws NullPointerException if {@code runnable} is null
      */
     default Try<T> andFinally(Runnable runnable) {
@@ -1305,16 +1307,18 @@ public interface Try<T extends @Nullable Object> extends Value<T>, Serializable 
      * {@link Try.Success} or {@link Try.Failure}.
      *
      * <p>If this {@code Try} is already a {@link Try.Failure} and the runnable also throws, the
-     * original failure is preserved and the runnable's exception is added as
+     * original failure is preserved and any distinct exception thrown by the runnable is added as
      * {@linkplain Throwable#addSuppressed(Throwable) suppressed} — analogous to how Java's
      * {@code try}-with-resources attaches an exception thrown by {@code close()} to the primary
-     * exception (JLS §14.20.3). A fatal throwable (see the class-level documentation) thrown by the
+     * exception (JLS §14.20.3). If the runnable rethrows the original exception, it is not added
+     * to itself. A fatal throwable (see the class-level documentation) thrown by the
      * runnable is rethrown instead, regardless of the state of this {@code Try}.</p>
      *
      * @param runnable a checked final action to perform
      * @return this {@code Try} if the runnable succeeds; if the runnable throws, this same {@code Try} with the
-     *         exception added as {@linkplain Throwable#addSuppressed(Throwable) suppressed} when this was already
-     *         a {@link Try.Failure}, or a new {@link Try.Failure} wrapping the exception when this was a {@link Success}
+     *         exception added as {@linkplain Throwable#addSuppressed(Throwable) suppressed} (unless it is the
+     *         original exception) when this was already a {@link Try.Failure}, or a new {@link Try.Failure}
+     *         wrapping the exception when this was a {@link Success}
      * @throws NullPointerException if {@code runnable} is null
      */
     default Try<T> andFinallyTry(CheckedRunnable runnable) {
@@ -1324,7 +1328,9 @@ public interface Try<T extends @Nullable Object> extends Value<T>, Serializable 
             return this;
         } catch (Throwable t) {
             if (isFailure() && !isFatal(t)) {
-                getCause().addSuppressed(t);
+                if (getCause() != t) {
+                    getCause().addSuppressed(t);
+                }
                 return this;
             }
             return new Failure<>(t);
